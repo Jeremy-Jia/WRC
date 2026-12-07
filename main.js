@@ -6,6 +6,7 @@ import { makeCar, dustCloud } from './car.js';
 import { Drive, angleDelta } from './drive.js';
 import { EngineSound } from './sound.js';
 import { assetURL } from './assets.js';
+import { setupTouchLayout } from './controls.js';
 
 const $ = id => document.getElementById(id);
 const stages = [0,1,2].map(makeStage);
@@ -30,6 +31,14 @@ const flatDistance = z => drive.stage.distanceAt[Math.floor(clamp(z,0,drive.stag
 try { Object.assign(settings,JSON.parse(localStorage.getItem('wildline/settings'))); } catch {}
 try { records = JSON.parse(localStorage.getItem('wildline/records')) || {}; } catch {}
 const save = (name,value) => { try { localStorage.setItem('wildline/'+name,JSON.stringify(value)); } catch {} };
+let savedLayout = {};
+try { savedLayout = JSON.parse(localStorage.getItem('wildline/touch-layout')); } catch {}
+const touchLayout = setupTouchLayout({
+  raceField: $('raceControls'), editor: $('layoutEditor'), editField: $('editControls'),
+  backdrop: $('layoutBackdrop'), reserved: $('layoutReserved'), slider: $('layoutSize'), label: $('layoutLabel'),
+  value: $('layoutValue'), message: $('layoutMessage'), cancel: $('layoutCancel'), reset: $('layoutReset'),
+  save: $('layoutSave'), initial: savedLayout, persist: layout => save('touch-layout', layout),
+});
 
 function timeText(value) {
   const n = Math.floor(value * 100);
@@ -78,8 +87,15 @@ function closePanel() {
   subview='';
 }
 
+function openTouchLayout(onClose) {
+  subview = 'layout';
+  $('overlay').hidden = true;
+  touchLayout.open(assetURL(`stage-${selected}.jpg`), onClose);
+}
+
 function settingsPanel(returnTo='menu') {
   panel('settings','OPTIONS','设置',`
+    <div class="row"><span>触控布局</span><button id="editTouch" class="outline">调整按键</button></div>
     <div class="row"><span>画质</span><button id="detailSetting" class="outline"></button></div>
     <div class="row"><span>引擎及路面音效</span><button id="soundSetting" class="outline"></button></div>
     <p>触屏可同时按住方向与油门。长按制动可倒车。${touch?'':'键盘支持方向键、WASD、空格手刹、C 切换视角、R 复位。'}</p>
@@ -91,6 +107,10 @@ function settingsPanel(returnTo='menu') {
     $('soundSetting').setAttribute('aria-pressed',settings.audio);
   };
   refresh();
+  $('editTouch').onclick = () => openTouchLayout(() => {
+    settingsPanel(returnTo);
+    $('editTouch').focus({ preventScroll: true });
+  });
   $('detailSetting').onclick=()=>{
     settings.detail=!settings.detail;save('settings',settings);refresh();
     if(renderer) applyQuality();
@@ -163,6 +183,7 @@ function start() {
       lastHud=-1;tick=0;
       $('raceName').textContent=stage.name;
       $('menu').hidden=true;$('race').hidden=false;
+      touchLayout.renderRace();
       mode='race';paused=false;closePanel();
       car.update(drive,1/60,cameraMode===1);
       hud();draw(1/60,true);
@@ -201,8 +222,12 @@ function finish() {
 function pausePanel() {
   if(mode!=='race') return;
   paused=true;clearInput();audio.mute(true);
-  panel('pause',drive.stage.english,'比赛暂停',`<div class="actions"><button id="resume" class="primary">继续比赛</button><button id="retry" class="outline">重新开始</button><button id="raceSettings" class="outline">设置</button><button id="raceMenu" class="outline">赛段选择</button></div>`);
+  panel('pause',drive.stage.english,'比赛暂停',`<div class="actions"><button id="resume" class="primary">继续比赛</button><button id="raceLayout" class="outline">触控布局</button><button id="retry" class="outline">重新开始</button><button id="raceSettings" class="outline">设置</button><button id="raceMenu" class="outline">赛段选择</button></div>`);
   $('resume').onclick=resume;
+  $('raceLayout').onclick=()=>openTouchLayout(() => {
+    pausePanel();
+    $('raceLayout').focus({ preventScroll: true });
+  });
   $('retry').onclick=start;
   $('raceMenu').onclick=toMenu;
   $('raceSettings').onclick=()=>settingsPanel('pause');
@@ -215,6 +240,7 @@ function resume() {
 }
 
 function back() {
+  if (subview==='layout') { touchLayout.close(); return true; }
   if (subview==='settings') { settingsPanel.back(); return true; }
   if (subview==='pause') { resume(); return true; }
   if (mode==='race') { pausePanel(); return true; }
@@ -246,17 +272,36 @@ window.addEventListener('keydown',event=>{
 window.addEventListener('keyup',event=>keys.delete(event.code));
 window.addEventListener('blur',clearInput);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='race'&&!paused) pausePanel();});
+const driveGroup = action => action === 'left' || action === 'right' ? 'steering' : 'pedals';
+const buttonByAction = Object.fromEntries(controls.map(button => [button.dataset.drive, button]));
 for(const button of controls) {
   button.addEventListener('pointerdown',event=>{
-    if(mode!=='race'||paused) return;
-    event.preventDefault();button.setPointerCapture(event.pointerId);fingers.set(event.pointerId,button.dataset.drive);
+    if(mode!=='race'||paused||event.button!==0) return;
+    event.preventDefault();button.setPointerCapture(event.pointerId);
+    const action = button.dataset.drive;
+    fingers.set(event.pointerId, { action, group: driveGroup(action) });
+  });
+  button.addEventListener('pointermove', event => {
+    const finger = fingers.get(event.pointerId);
+    if (!finger) return;
+    const target = touchLayout.buttonAt(event.clientX, event.clientY)?.dataset.drive;
+    if (target && driveGroup(target) === finger.group) {
+      finger.action = target;
+      return;
+    }
+    if (!finger.action) return;
+    const rect = buttonByAction[finger.action].getBoundingClientRect();
+    const slop = 10;
+    if (event.clientX < rect.left - slop || event.clientX > rect.right + slop || event.clientY < rect.top - slop || event.clientY > rect.bottom + slop) {
+      finger.action = null;
+    }
   });
   for(const type of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(type,event=>fingers.delete(event.pointerId));
 }
 $('start').onclick=start;$('pause').onclick=pausePanel;$('camera').onclick=changeCamera;$('recover').onclick=recover;$('openSettings').onclick=()=>settingsPanel();
 
 function input() {
-  const down = new Set(fingers.values());
+  const down = new Set(Array.from(fingers.values(), finger => finger.action));
   for(const key of keys) down.add(keymap[key]);
   for(const button of controls) button.classList.toggle('active',down.has(button.dataset.drive));
   return {gas:down.has('gas'),brake:down.has('brake'),hand:down.has('hand'),steer:Number(down.has('left'))-Number(down.has('right'))};

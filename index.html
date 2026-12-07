@@ -47,11 +47,14 @@
       </div>
       <div class="countdown" id="countdown" aria-live="polite"></div>
       <div class="alert" id="alert" hidden></div>
-      <div class="race-bottom">
-        <div class="buttons steer"><button class="pedal" data-drive="left" aria-label="向左转向">‹</button><button class="pedal" data-drive="right" aria-label="向右转向">›</button></div>
-        <div class="cluster"><div class="rev" id="rev" aria-hidden="true"></div><div class="numbers"><span class="gear" id="gear">1</span><strong id="speed">0</strong><span class="units">KM/H</span></div></div>
-        <div class="buttons pedals"><button class="pedal hand" data-drive="hand">手刹</button><button class="pedal brake" data-drive="brake">制动</button><button class="pedal gas" data-drive="gas">油门</button></div>
+      <div class="control-field" id="raceControls" aria-label="驾驶触控">
+        <button class="pedal direction" data-drive="left" aria-label="向左转向">‹</button>
+        <button class="pedal direction" data-drive="right" aria-label="向右转向">›</button>
+        <button class="pedal hand" data-drive="hand">手刹</button>
+        <button class="pedal brake" data-drive="brake">制动</button>
+        <button class="pedal gas" data-drive="gas">油门</button>
       </div>
+      <div class="cluster"><div class="rev" id="rev" aria-hidden="true"></div><div class="numbers"><span class="gear" id="gear">1</span><strong id="speed">0</strong><span class="units">KM/H</span></div></div>
       <button class="glass recovery" id="recover">复位 <small>+3 秒</small></button>
     </div>
   </section>
@@ -62,6 +65,26 @@
       <div id="panelBody"></div>
     </section>
   </div>
+  <section class="layout-editor" id="layoutEditor" role="dialog" aria-modal="true" aria-labelledby="layoutTitle" hidden>
+    <div class="layout-backdrop" id="layoutBackdrop"></div>
+    <header class="layout-header">
+      <div><h2 id="layoutTitle">触控布局</h2><p>拖动按键调整位置，点选后调整大小。</p></div>
+      <div class="layout-actions">
+        <button class="outline" id="layoutCancel">取消</button>
+        <button class="outline" id="layoutReset">恢复默认</button>
+        <button class="primary" id="layoutSave">保存</button>
+      </div>
+    </header>
+    <div class="layout-options">
+      <label for="layoutSize" id="layoutLabel">油门大小</label>
+      <input id="layoutSize" type="range" min="85" max="140" step="5" value="100">
+      <output id="layoutValue" for="layoutSize">100%</output>
+      <span id="layoutMessage" role="status"></span>
+    </div>
+    <div class="control-field layout-field" id="editControls" aria-label="可拖动的比赛按键">
+      <div class="layout-reserved" id="layoutReserved" aria-hidden="true">仪表区</div>
+    </div>
+  </section>
   <div class="rotate" aria-hidden="true"><div>↻</div><strong>请将手机横过来</strong></div>
 </body>
 </html>
